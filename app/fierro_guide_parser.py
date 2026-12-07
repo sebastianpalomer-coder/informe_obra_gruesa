@@ -150,6 +150,7 @@ def _parse_items(text: str) -> tuple[FierroGuideItem, ...]:
         r"(?P<qty>\d+(?:[.,]\d+)?)\s+"
         r"(?P<desc>FE\s+A630-420H\s+\d+(?:[.,]\d+)?mm\s+x\s+"
         r"\d+(?:[.,]\d+)?\s*mts?\.\s*Hornada:\[(?P<hornada>[^\]]+)\])\s+"
+        r"(?:Kilo\s+)?"
         r"(?P<qty2>\d+(?:[.,]\d+)?)\s+"
         r"(?P<total>[\d.,]+)\s*$",
         re.IGNORECASE,
@@ -221,32 +222,38 @@ def parse_fierro_guide(pdf_bytes: bytes, filename: str = "") -> FierroGuide:
         flags=re.IGNORECASE,
     )
 
-    direccion = _first_group(
-        r"LUGAR\s+DESP\.\s*:\s*[^\n]*\nDIRECCION\s*:\s*([^\n]+?)(?:\s+FLETE\s*$|$)",
+    direccion = _optional_group(
+        r"(?m)^DESTINO\s*:\s*([^\n]+?)\s*$",
         text,
-        flags=re.IGNORECASE | re.MULTILINE,
-        field="DIRECCION_DESTINO",
+        flags=re.IGNORECASE,
     )
-    direccion = re.sub(r"\s+FLETE\s*$", "", direccion, flags=re.IGNORECASE).strip()
+    if not direccion:
+        direccion = _first_group(
+            r"(?m)^DIRECCION\s*:\s*(.+?)(?=\s+FECHA\s+INICIO\s*:|$)",
+            text,
+            flags=re.IGNORECASE,
+            field="DIRECCION_DESTINO",
+        )
 
     comuna = _optional_group(
-        r"PATENTE\s*:\s*[A-Z0-9-]+[^\n]*\nCOMUNA\s*:\s*([^\n]+)$",
+        r"(?mi)^RUT\s+EMPRESA\s+TRANSPORTE\s*:[^\n]*\n"
+        r"COMUNA\s*:\s*(.+?)(?=\s+PATENTE\s+CARRO\s*:|$)",
         text,
-        flags=re.IGNORECASE | re.MULTILINE,
     )
 
     chofer = _optional_group(
-        r"CHOFER\s*:\s*([^\n]+?)(?:\s+19%\s+IVA|$)",
+        r"(?m)^CHOFER\s*:\s*(.+?)(?=\s+HORA\s+INICIO\s*:|$)",
         text,
         flags=re.IGNORECASE,
     )
     rut_chofer = _optional_group(
-        r"RUT\s*:\s*([0-9.]+-[0-9Kk])\s+PATENTE",
+        r"(?m)^RUT\s+CHOFER\s*:\s*([0-9.]+-[0-9Kk])",
         text,
         flags=re.IGNORECASE,
     )
     patente = _optional_group(
-        r"PATENTE\s*:\s*([A-Z0-9-]+)",
+        r"(?m)^RUT\s+EMPRESA\s+TRANSPORTE\s*:[^\n]*?"
+        r"\s+PATENTE\s*:\s*([A-Z0-9-]+)",
         text,
         flags=re.IGNORECASE,
     )
@@ -279,7 +286,7 @@ def parse_fierro_guide(pdf_bytes: bytes, filename: str = "") -> FierroGuide:
     items = _parse_items(text)
 
     kg_doc_raw = _optional_group(
-        r"(?m)^\s*([\d.,]+)\s*$\nLUGAR\s+DE\s+DESPACHO",
+        r"(?m)^\s*([\d.,]+)\s+COMUNA\s*:\s*[^\n]+$",
         text,
         flags=re.IGNORECASE,
     )

@@ -126,7 +126,7 @@ def _certificate_availability(cert: dict[str, Any]):
 def _certificate_is_final(cert: dict[str, Any]) -> bool:
     return all(
         to_float_or_none(cert.get(col)) is not None
-        for col in ("R_7_DIAS", "R_28_DIAS_1", "R_28_DIAS_2")
+        for col in ("R_28_DIAS_1", "R_28_DIAS_2")
     )
 
 
@@ -240,7 +240,13 @@ def build_resistance_report(
         current_cert = cert_map.get(current_ref)
         if current_ref and current_cert is None:
             missing_current_cert += 1
-        final = _certificate_is_final(cert) if cert else False
+        final = _certificate_is_final(cert)
+        if not final and current_ref and current_cert and _certificate_is_final(current_cert):
+            linked_guide = str(current_cert.get("ID_GUIA") or "").strip()
+            available, _ = _certificate_availability(current_cert)
+            if linked_guide in ("", guide_key) and available is not None and available <= cutoff:
+                cert = current_cert
+                final = True
 
         # Resultado individual: la VC de AppSheet es la fuente normal. Para
         # cortes históricos donde el Ref actual apunta a una versión futura,

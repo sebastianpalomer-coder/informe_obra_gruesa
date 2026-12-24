@@ -3,8 +3,8 @@
 ## Alcance y criterio
 
 - Mantiene la secuencia vertical por familia implementada en v5.8.3; el estado manual confirmado sigue prevaleciendo.
-- A los 28 días calendario de la última guía relacionada, el paño pasa a candidato a revisión (verde claro), independientemente del estado de secuencia. La leyenda anterior "DISPONIBLE DESCIMBRE" se sustituye por "CANDIDATO A REVISIÓN". No es una autorización estructural, ni acredita resistencia o fecha efectiva de hormigonado.
-- La edad es **referencial**: `GUIAS.FECHA_EMISION` es fecha de documento, no un registro independiente de hormigonado. Debe ser ratificada como aproximación por el responsable de obra antes de activar. Las fechas faltantes, futuras, imposibles, relaciones incompletas, DTE discordantes o claves ambiguas no generan candidato por edad; se preserva la secuencia preexistente. No se incorporan criterios de resistencia, carga ni restricciones de reapuntalamiento no acordados.
+- Criterio de disponibilidad para revisión confirmado por el usuario: **28 días calendario desde la última guía relacionada O cumplimiento de la secuencia vertical existente**. Si se cumplen los 28 días, no se exige además cumplir la secuencia; antes de 28 días, la secuencia existente también puede marcar el paño como candidato a revisión (verde claro). La leyenda anterior "DISPONIBLE DESCIMBRE" se sustituye por "CANDIDATO A REVISIÓN". No es una autorización estructural, ni acredita resistencia o fecha efectiva de hormigonado.
+- La edad es **referencial**: `GUIAS.FECHA_EMISION` es fecha de documento, no un registro independiente de hormigonado. El usuario confirmó utilizar la fecha de guía como referencia para el control. Las fechas faltantes, futuras, imposibles, relaciones incompletas, DTE discordantes o claves ambiguas no generan candidato por edad; se preserva la secuencia preexistente. No se incorporan criterios de resistencia, carga ni restricciones de reapuntalamiento no acordados.
 - No se modifica `DESALZAPRIMADO_CONFIRMADO`, su fecha, usuario ni observación. No hay acción automática de autorización ni de retiro.
 
 ## Tablas verificadas (GD Transex, America/Santiago)
@@ -31,8 +31,7 @@ de DTE, cambio de fecha local, secuencia original, confirmación manual y SVG
 completo con verificación de las escrituras.
 
 **No desplegar sin autorización del administrador y definición técnica de obra.**
-Confirmar que FECHA_EMISION es una referencia admisible y si existen restricciones
-que deban mostrarse aparte. No se ha alterado el editor AppSheet ni el Sheet real.
+El criterio de fecha de guía y la condición alternativa OR fueron confirmados por el usuario. La aprobación de despliegue y la autorización técnica de cada retiro siguen siendo independientes. No se ha alterado el editor AppSheet ni el Sheet real.
 Verificar en una copia de prueba del proyecto Apps Script enlazado a una copia del
 Sheet, con carpeta SVG de pruebas (sustituir SVG_FOLDER_ID), ejecutar
 `actualizarVistaAlzaprimas()` y revisar el SVG y conteos. Con aprobación, reemplazar

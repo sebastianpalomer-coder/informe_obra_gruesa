@@ -1,7 +1,7 @@
 
 /*
  * ============================================================
- * VISTA ALZAPRIMADO v5.8.3 - HISTORIAL INMUTABLE DE SVG
+ * VISTA ALZAPRIMADO v5.9.0 - EDAD REFERENCIAL E HISTORIAL INMUTABLE DE SVG
  * ============================================================
  *
  * Cambios principales v5.6:
@@ -14,10 +14,14 @@
  * - Sin círculos de ejes.
  * - Perspectiva más frontal / limpia.
  *
+ * v5.9.0: seguimiento por edad referencial (28 días), no autorización.
+ * Fecha de referencia: última FECHA_EMISION de GUIAS por GUIA_PANO.
+ *
  * Hojas:
  * - VISTA_ALZAPRIMADO
  * - GRILLA_LOSAS
  * - GUIA_PANO
+ * - GUIAS
  * - CONTROL_ALZAPRIMADO
  * - Ejes_Numericos
  * - Ejes_alfabeto
@@ -43,6 +47,7 @@ const CONFIG_VISTA_ALZ = {
   HOJA_VISTA: ["VISTA_ALZAPRIMADO"],
   HOJA_GRILLA: ["GRILLA_LOSAS"],
   HOJA_GUIA_PANO: ["GUIA_PANO"],
+  HOJA_GUIAS: ["GUIAS"],
   HOJA_CONTROL: ["CONTROL_ALZAPRIMADO"],
   HOJA_EJES_NUM: ["Ejes_Numericos", "EJES_NUMERICOS", "Ejes Numericos"],
   HOJA_EJES_ALF: [
@@ -67,6 +72,7 @@ function actualizarVistaAlzaprimas() {
   const shVista   = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_VISTA);
   const shGrilla  = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_GRILLA);
   const shGuiaPan = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_GUIA_PANO);
+  const shGuias   = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_GUIAS);
   const shControl = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_CONTROL);
   const shEjesNum = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_EJES_NUM);
   const shEjesAlf = vaBuscarHoja_(ss, CONFIG_VISTA_ALZ.HOJA_EJES_ALF);
@@ -76,6 +82,7 @@ function actualizarVistaAlzaprimas() {
   if (!shVista)   faltantes.push(CONFIG_VISTA_ALZ.HOJA_VISTA.join(" / "));
   if (!shGrilla)  faltantes.push(CONFIG_VISTA_ALZ.HOJA_GRILLA.join(" / "));
   if (!shGuiaPan) faltantes.push(CONFIG_VISTA_ALZ.HOJA_GUIA_PANO.join(" / "));
+  if (!shGuias)   faltantes.push(CONFIG_VISTA_ALZ.HOJA_GUIAS.join(" / "));
   if (!shControl) faltantes.push(CONFIG_VISTA_ALZ.HOJA_CONTROL.join(" / "));
   if (!shEjesNum) faltantes.push(CONFIG_VISTA_ALZ.HOJA_EJES_NUM.join(" / "));
   if (!shEjesAlf) faltantes.push(CONFIG_VISTA_ALZ.HOJA_EJES_ALF.join(" / "));
@@ -92,6 +99,7 @@ function actualizarVistaAlzaprimas() {
   const vistas    = vaSheetToObjects_(shVista);
   const grilla    = vaSheetToObjects_(shGrilla);
   const guiaPanos = vaSheetToObjects_(shGuiaPan);
+  const guias     = vaSheetToObjects_(shGuias);
   const control   = vaSheetToObjects_(shControl);
   const ejesNum   = vaSheetToObjects_(shEjesNum);
   const ejesAlf   = vaSheetToObjects_(shEjesAlf);
@@ -304,52 +312,17 @@ function actualizarVistaAlzaprimas() {
    * ----------------------------------------------------------
    */
 
-  const hormigonadosSet =
-    new Set();
-
-  const fechasHormigonadoMap = {};
-
-  guiaPanos.forEach(r => {
-
-    const idPano =
-      String(
-        r.ID_PANO || ""
-      ).trim();
-
-    if (idPano) {
-      hormigonadosSet.add(
-        idPano
-      );
+  const ahora = new Date();
+  const edadPorPano = vaCalcularEdadesPanos_(guiaPanos, guias, ahora);
+  const hormigonadosSet = new Set(Object.keys(edadPorPano));
+  const fechasHormigonadoMap = Object.create(null);
+  Object.keys(edadPorPano).forEach(id => {
+    const edad = edadPorPano[id];
+    if (edad.fechaDia !== null) {
+      // UTC mediodía mantiene la fecha civil al formatear en Santiago.
+      fechasHormigonadoMap[id] = new Date(edad.fechaDia * 86400000 + 43200000);
     }
-
-    const fechaHorm =
-      vaParseDate_(
-        vaGetField_(
-          r,
-          [
-            "FECHA_HORMIGONADO",
-            "FECHA",
-            "FECHA_GUIA"
-          ]
-        )
-      );
-
-    if (
-      idPano &&
-      fechaHorm
-    ) {
-
-      if (
-        !fechasHormigonadoMap[idPano] ||
-        fechaHorm.getTime() > fechasHormigonadoMap[idPano].getTime()
-      ) {
-        fechasHormigonadoMap[idPano] = fechaHorm;
-      }
-
-    }
-
   });
-
 
   /*
    * ----------------------------------------------------------
@@ -503,7 +476,8 @@ function actualizarVistaAlzaprimas() {
   const panosRender =
     panosVisibles.map(p => {
 
-      const estadoTecnico =
+      const edad = edadPorPano[p.id] || null;
+      const estadoSecuencia =
         vaCalcularEstadoTecnico_(
           p,
           hormigonadosSet,
@@ -518,12 +492,7 @@ function actualizarVistaAlzaprimas() {
           :
           false;
 
-      const estadoVisual =
-        confirmado
-          ?
-          "DESALZAPRIMADA"
-          :
-          estadoTecnico;
+      const estadoVisual = vaEstadoVisualEdad_(estadoSecuencia, edad, confirmado);
 
       if (
         estadoConteo[estadoVisual] ===
@@ -539,7 +508,8 @@ function actualizarVistaAlzaprimas() {
 
       return {
         pano: p,
-        estadoTecnico: estadoTecnico,
+        estadoTecnico: estadoSecuencia,
+        diasReferencia: edad ? edad.dias : null,
         estadoVisual: estadoVisual,
         fechaHormigonado:
           fechasHormigonadoMap[p.id] || null,
@@ -718,7 +688,14 @@ function actualizarVistaAlzaprimas() {
       vaEscapeXml_(
         p.label
       ) +
-      '</text>';
+      '</text>' +
+      (item.estadoVisual !== "SIN HORMIGONAR"
+        ? '<text x="' + pts.center.x + '" y="' + (pts.center.y + 16) +
+          '" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="' +
+          cfg.textDark + '">' +
+          (item.diasReferencia === null ? 's/f' : item.diasReferencia + ' d') +
+          '</text>'
+        : '');
 
   });
 
@@ -818,8 +795,8 @@ function actualizarVistaAlzaprimas() {
 
   const timeStamp =
     Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone(),
+      ahora,
+      "America/Santiago",
       "dd/MM/yyyy HH:mm"
     );
 
@@ -893,7 +870,7 @@ function actualizarVistaAlzaprimas() {
     ' font-size="14"' +
     ' font-weight="600"' +
     ' fill="#E8F0FA">' +
-    'Secuencia vertical por familia de paño' +
+    'Secuencia vertical y edad referencial por última guía · No autoriza retiro' +
     '</text>' +
 
     '<text x="' +
@@ -971,7 +948,7 @@ function actualizarVistaAlzaprimas() {
   );
 
   console.log(
-    "VISTA ALZAPRIMADO v5.8.3 GENERADA"
+    "VISTA ALZAPRIMADO v5.9.0 GENERADA"
   );
 
   console.log(
@@ -1524,7 +1501,7 @@ function vaBuildInfoPanelSvg_(
     ["FAENA ACTUAL", "#E85C4A", estadoConteo["FAENA ACTUAL"] || 0],
     ["100% ALZAPRIMAS", "#3E82E0", estadoConteo["100% ALZAPRIMAS"] || 0],
     ["50% ALZAPRIMAS", "#F2C94C", estadoConteo["50% ALZAPRIMAS"] || 0],
-    ["DISPONIBLE DESCIMBRE", "#6ECF9C", estadoConteo["DISPONIBLE PARA DESALZAPRIMAR"] || 0],
+    ["CANDIDATO A REVISIÓN", "#6ECF9C", estadoConteo["DISPONIBLE PARA DESALZAPRIMAR"] || 0],
     ["DESCIMBRADA", "#238B57", estadoConteo["DESALZAPRIMADA"] || 0],
     ["SIN HORMIGONAR", "#DDE4EC", estadoConteo["SIN HORMIGONAR"] || 0]
   ];
@@ -1566,8 +1543,14 @@ function vaBuildInfoPanelSvg_(
 
   out +=
     '<line x1="' + (x + 18) + '" y1="748" x2="' + (x + panelW - 18) + '" y2="748" stroke="#C9D5E3" stroke-width="1.1"/>' +
-    '<text x="' + (x + 20) + '" y="772" font-family="Arial" font-size="11" font-weight="700" fill="#6B7A8C">ÚLTIMO HORMIGONADO</text>' +
+    '<text x="' + (x + 20) + '" y="772" font-family="Arial" font-size="11" font-weight="700" fill="#6B7A8C">ÚLTIMA GUÍA (REF.)</text>' +
     '<text x="' + (x + panelW - 20) + '" y="772" text-anchor="end" font-family="Arial" font-size="12" font-weight="700" fill="#173B67">' + vaEscapeXml_(secuenciaActual.ultimoHormigonado || '—') + '</text>';
+  out +=
+    '<rect x="' + x + '" y="813" width="' + panelW + '" height="108" rx="12" fill="#FFFFFF" stroke="' + cfg.panelStroke + '"/>' +
+    '<text x="' + (x + 20) + '" y="838" font-family="Arial" font-size="13" font-weight="700" fill="#173B67">EDAD REFERENCIAL</text>' +
+    '<text x="' + (x + 20) + '" y="858" font-family="Arial" font-size="12" fill="#1F2D3D">d = días desde última guía; s/f = fecha no fiable.</text>' +
+    '<text x="' + (x + 20) + '" y="878" font-family="Arial" font-size="12" fill="#1F2D3D">Verde claro: revisión por secuencia o 28 días.</text>' +
+    '<text x="' + (x + 20) + '" y="899" font-family="Arial" font-size="12" font-weight="700" fill="#173B67">No constituye autorización de retiro.</text>';
   return out;
 
 }
@@ -2776,7 +2759,7 @@ function vaBuildSecuenciaActual_(
     label: item.pano.label,
     estado:
       item.estadoVisual === "DISPONIBLE PARA DESALZAPRIMAR"
-        ? "DISP. DESCIMBRE"
+        ? "A REVISIÓN"
         : item.estadoVisual === "DESALZAPRIMADA"
           ? "DESCIMBRADA"
           : item.estadoVisual,
@@ -2904,7 +2887,7 @@ function vaFormatDate_(fecha) {
 
   return Utilities.formatDate(
     fecha,
-    Session.getScriptTimeZone(),
+    "America/Santiago",
     "dd/MM/yyyy"
   );
 
@@ -2977,4 +2960,84 @@ function instalarSnapshotDiarioAlzaprimas() {
     .inTimezone("America/Santiago")
     .create();
   console.log("Instantánea diaria programada alrededor de las 23:30 (Chile).");
+}
+
+
+
+/*
+ * Edad de referencia. La emisión de la guía no certifica fecha efectiva de
+ * hormigonado ni resistencia. Se conserva el criterio de secuencia existente
+ * y el estado manual. El criterio temporal nunca escribe el control manual.
+ */
+function vaDiaCivil_(valor) {
+  if (Object.prototype.toString.call(valor) === "[object Date]") {
+    if (!Number.isFinite(valor.getTime())) return null;
+    valor = Utilities.formatDate(valor, "America/Santiago", "yyyy-MM-dd");
+  }
+  if (typeof valor !== "string") return null;
+  const txt = valor.trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt);
+  let y, mes, d;
+  if (m) {
+    [y, mes, d] = m.slice(1).map(Number);
+  } else {
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(txt);
+    if (!m) return null;
+    [d, mes, y] = m.slice(1).map(Number);
+  }
+  const t = Date.UTC(y, mes - 1, d);
+  const fecha = new Date(t);
+  if (fecha.getUTCFullYear() !== y || fecha.getUTCMonth() !== mes - 1 ||
+      fecha.getUTCDate() !== d) return null;
+  return t / 86400000;
+}
+
+function vaCalcularEdadesPanos_(guiaPanos, guias, ahora) {
+  const hoy = vaDiaCivil_(ahora);
+  if (hoy === null) throw new Error("Fecha de referencia inválida");
+  const porRegistro = new Map();
+  const id = v => String(v == null ? "" : v).trim();
+  guias.forEach(g => {
+    const key = id(g.ID_REGISTRO);
+    if (!key) return;
+    const info = { dia: vaDiaCivil_(g.FECHA_EMISION), dte: id(g.ID_DTE) };
+    // Un identificador ambiguo no puede acreditar edad.
+    if (porRegistro.has(key)) {
+      const prev = porRegistro.get(key);
+      if (!prev || prev.dia !== info.dia || prev.dte !== info.dte) {
+        porRegistro.set(key, null);
+      }
+    } else {
+      porRegistro.set(key, info);
+    }
+  });
+  const porPano = Object.create(null);
+  guiaPanos.forEach(v => {
+    const pano = id(v.ID_PANO);
+    if (!pano) return;
+    if (!porPano[pano]) porPano[pano] = { fechaDia: null, incompleta: false, dias: null };
+    const dato = porPano[pano];
+    const guia = porRegistro.get(id(v.ID_REGISTRO_GUIA));
+    if (!guia || guia.dia === null || guia.dia > hoy ||
+        (id(v.ID_DTE) && id(v.ID_DTE) !== guia.dte)) {
+      dato.incompleta = true;
+      return;
+    }
+    dato.fechaDia = dato.fechaDia === null ? guia.dia : Math.max(dato.fechaDia, guia.dia);
+  });
+  Object.values(porPano).forEach(dato => {
+    if (dato.incompleta) dato.fechaDia = null;
+    if (dato.fechaDia !== null) dato.dias = hoy - dato.fechaDia;
+  });
+  return porPano;
+}
+
+function vaEstadoVisualEdad_(estadoSecuencia, edad, confirmado) {
+  if (confirmado) return "DESALZAPRIMADA";
+  if (estadoSecuencia !== "SIN HORMIGONAR" &&
+      edad && Number.isInteger(edad.dias) && edad.dias >= 28) {
+    // Estado de planificación/revisión, no permiso ni confirmación de retiro.
+    return "DISPONIBLE PARA DESALZAPRIMAR";
+  }
+  return estadoSecuencia;
 }
